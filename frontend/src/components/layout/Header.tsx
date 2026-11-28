@@ -7,9 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   getCategories,
   getSiteSettings,
-  getLogo,
   DEFAULT_LOGO_SRC,
-  resolveAssetUrl,
   resolveCategoryPath,
 } from '@/services/api';
 import type { Category } from '@/services/api';
@@ -260,7 +258,6 @@ export default function Header({
   const categories = initialCategories.length > 0 ? initialCategories : fallbackCategories;
   const [siteName,      setSiteName]      = useState(initialSiteName || DEFAULT_SITE_NAME);
   const [tagline,       setTagline]       = useState(initialTagline || DEFAULT_TAGLINE);
-  const [headerLogo,    setHeaderLogo]    = useState(initialHeaderLogo || DEFAULT_LOGO_SRC);
   const [headerAds,     setHeaderAds]     = useState<HeaderAd[]>([]);
   const preview = useSiteSettingsPreview();
   const { user, logout } = useUserAuth();
@@ -268,9 +265,8 @@ export default function Header({
   const userMenuRef = useRef<HTMLDivElement>(null);
   const displaySiteName = preview?.siteTitle ?? siteName;
   const displayTagline = preview?.siteTagline ?? tagline;
-  const displayHeaderLogo = preview
-    ? resolveAssetUrl(preview.headerLogo) ?? DEFAULT_LOGO_SRC
-    : headerLogo;
+  // Logo is hardcoded to the bundled palm emblem — dashboard uploads/previews are ignored.
+  const displayHeaderLogo = DEFAULT_LOGO_SRC;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDateStr(getCurrentDateTamil()), 0);
@@ -314,10 +310,6 @@ export default function Header({
       if (s.siteTitle)   setSiteName(s.siteTitle);
       if (s.siteTagline) setTagline(s.siteTagline);
     }).catch(() => {});
-    // Resolves the stored value through `resolveAssetUrl`, so a relative
-    // `/uploads/...` path is rebased onto the backend origin instead of 404ing
-    // against this app's origin.
-    getLogo('header').then(setHeaderLogo).catch(() => {});
     fetch(`${API_URL}/ads`)
       .then((r) => r.json())
       .then((ads: (HeaderAd & { position?: string })[]) =>
@@ -353,10 +345,12 @@ export default function Header({
     <header className="sticky top-0 z-50 shadow-md">
 
       {/* Brand rows collapse on scroll — only the menubar stays pinned.
-          max-h must exceed the tallest content (mobile logo row ~230px). */}
-      <div className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${
-        scrolled ? 'max-h-0 opacity-0' : 'max-h-[640px] opacity-100'
+          grid-rows 1fr→0fr animates the real content height (unlike max-height,
+          which interpolates a fixed range and looks janky). */}
+      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+        scrolled ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
       }`}>
+      <div className="min-h-0 overflow-hidden">
 
       {/* ── Row 1: top utility bar ─────────────────────────────────────────── */}
       <div className="bg-primary-dark">
@@ -491,13 +485,18 @@ export default function Header({
           </div>
         )}
       </div>
+      </div>
       </div>{/* /collapsible brand rows */}
 
       {/* ── Mobile scrolled menubar ──────────────────────────────────────────
           Below `xl` the category nav is hidden and the hamburger lives in the
-          brand row, so once that row collapses a slim bar keeps menu access. */}
-      {scrolled && (
-        <div className="xl:hidden bg-primary-dark border-b border-white/10">
+          brand row, so once that row collapses a slim bar keeps menu access.
+          Same grid-rows technique so it slides in smoothly. */}
+      <div className={`grid xl:hidden transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+        scrolled ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+      }`}>
+      <div className="min-h-0 overflow-hidden">
+        <div className="bg-primary-dark border-b border-white/10">
           <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2">
             <button onClick={() => setMenuOpen(!menuOpen)}
               className="flex items-center justify-center w-10 h-10 rounded text-white/80 hover:text-white"
@@ -513,7 +512,8 @@ export default function Header({
             </span>
           </div>
         </div>
-      )}
+      </div>
+      </div>
 
       {/* ── Row 3: navigation bar ──────────────────────────────────────────── */}
       {/* Row 3 shows only from `xl`. The full category bar needs ~1200px, so it

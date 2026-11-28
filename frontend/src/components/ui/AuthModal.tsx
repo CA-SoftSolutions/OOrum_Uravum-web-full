@@ -193,13 +193,13 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
               onClick={() => { setMode('login'); setVerificationCodeSent(false); setVerificationCode(''); setError(''); }}
               className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${mode === 'login' ? 'bg-accent-red text-white' : 'text-gray-500 hover:bg-gray-100'}`}
             >
-              உள்நுழைய
+              Log In (உள்நுழைய)
             </button>
             <button
               onClick={() => { setMode('register'); setVerificationCodeSent(false); setVerificationCode(''); setError(''); }}
               className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${mode === 'register' ? 'bg-accent-red text-white' : 'text-gray-500 hover:bg-gray-100'}`}
             >
-              பதிவு செய்ய
+              Sign Up (பதிவு செய்ய)
             </button>
           </div>
           <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400" aria-label="Close">
@@ -214,18 +214,18 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">மின்னஞ்சல்</label>
+                <label className="block text-sm font-medium mb-1">Email (மின்னஞ்சல்)</label>
                 <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="your@email.com" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">கடவுச்சொல்</label>
+                <label className="block text-sm font-medium mb-1">Password (கடவுச்சொல்)</label>
                 <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <button type="submit" disabled={submitting} className="w-full bg-accent-red text-white py-2.5 rounded-lg text-sm font-bold hover:bg-accent-red/90 disabled:opacity-50 transition-colors">
-                {submitting ? 'உள்நுழைகிறது...' : 'உள்நுழைய'}
+                {submitting ? 'Logging in... (உள்நுழைகிறது)' : 'Log In (உள்நுழைய)'}
               </button>
               <p className="text-center text-xs text-gray-500">
-                கணக்கு இல்லையா? <button type="button" onClick={() => { setMode('register'); setError(''); }} className="text-accent-red font-medium hover:underline">பதிவு செய்யவும்</button>
+                Don&apos;t have an account? (கணக்கு இல்லையா?) <button type="button" onClick={() => { setMode('register'); setError(''); }} className="text-accent-red font-medium hover:underline">Sign up (பதிவு செய்யவும்)</button>
               </p>
             </form>
           )}
@@ -269,34 +269,34 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
               ) : (
                 <>
               <div>
-                <label className="block text-sm font-medium mb-1">பெயர் *</label>
+                <label className="block text-sm font-medium mb-1">Name * (பெயர்)</label>
                 <input type="text" value={regName} onChange={(e) => setRegName(e.target.value)} required placeholder="Your name" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">மின்னஞ்சல் *</label>
+                <label className="block text-sm font-medium mb-1">Email * (மின்னஞ்சல்)</label>
                 <input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required placeholder="your@email.com" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">தொலைபேசி</label>
+                <label className="block text-sm font-medium mb-1">Phone (தொலைபேசி)</label>
                 <input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="+94 77 123 4567" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">முகவரி</label>
+                <label className="block text-sm font-medium mb-1">Address (முகவரி)</label>
                 <input type="text" value={regAddress} onChange={(e) => setRegAddress(e.target.value)} placeholder="Your address" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">கடவுச்சொல் *</label>
+                <label className="block text-sm font-medium mb-1">Password * (கடவுச்சொல்)</label>
                 <input type="password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} required placeholder="Min 6 characters" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">கடவுச்சொல் உறுதிப்படுத்தல் *</label>
+                <label className="block text-sm font-medium mb-1">Confirm Password * (கடவுச்சொல் உறுதிப்படுத்தல்)</label>
                 <input type="password" value={regConfirm} onChange={(e) => setRegConfirm(e.target.value)} required placeholder="Confirm password" className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red" />
               </div>
               <button type="submit" disabled={submitting} className="w-full bg-accent-red text-white py-2.5 rounded-lg text-sm font-bold hover:bg-accent-red/90 disabled:opacity-50 transition-colors">
-                {submitting ? 'Sending code...' : 'Send verification code'}
+                {submitting ? 'Sending code... (குறியீடு அனுப்புகிறது)' : 'Send Verification Code (சரிபார்ப்பு குறியீட்டை அனுப்பு)'}
               </button>
               <p className="text-center text-xs text-gray-500">
-                ஏற்கனவே கணக்கு உள்ளதா? <button type="button" onClick={() => { setMode('login'); setError(''); }} className="text-accent-red font-medium hover:underline">உள்நுழையவும்</button>
+                Already have an account? (ஏற்கனவே கணக்கு உள்ளதா?) <button type="button" onClick={() => { setMode('login'); setError(''); }} className="text-accent-red font-medium hover:underline">Log in (உள்நுழையவும்)</button>
               </p>
                 </>
               )}

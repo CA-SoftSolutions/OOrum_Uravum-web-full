@@ -7,7 +7,7 @@ import ThemeProvider from "@/components/ui/ThemeProvider";
 import ScrollToTop from "@/components/ui/ScrollToTop";
 import { UserAuthProvider } from "@/contexts/UserAuthContext";
 import { SiteSettingsPreviewProvider } from "@/contexts/SiteSettingsPreviewContext";
-import { getCategories, getSiteSettings, getHomeLayout, parseThemeColors, resolveAssetUrl, DEFAULT_LOGO_SRC } from "@/services/api";
+import { getCategories, getSiteSettings, getHomeLayout, parseThemeColors, DEFAULT_LOGO_SRC } from "@/services/api";
 import type { Category, SiteSettings } from "@/services/api";
 import GoogleAnalytics from "@/components/ui/GoogleAnalytics";
 import "./globals.css";
@@ -99,8 +99,9 @@ export default async function RootLayout({
   const initialThemeColors = parseThemeColors(settings.themeColors);
   const popularArticlesSection = homeLayout.find((s) => s.id === 'popularArticles');
   const showPopularArticles = popularArticlesSection ? popularArticlesSection.visible : true;
-  const headerLogoUrl = resolveAssetUrl(settings.headerLogo) ?? DEFAULT_LOGO_SRC;
-  const footerLogoUrl = resolveAssetUrl(settings.footerLogo) ?? DEFAULT_LOGO_SRC;
+  // Logo is hardcoded to the bundled palm emblem — dashboard uploads no longer override it.
+  const headerLogoUrl = DEFAULT_LOGO_SRC;
+  const footerLogoUrl = DEFAULT_LOGO_SRC;
 
   return (
     <html

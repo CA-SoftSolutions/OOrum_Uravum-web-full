@@ -402,7 +402,7 @@ export function resolveAssetUrl(path: string | null | undefined): string | null 
 }
 
 /** Bundled wordmark, used whenever the site has no usable logo configured. */
-export const DEFAULT_LOGO_SRC = '/logo.png';
+export const DEFAULT_LOGO_SRC = '/palm-emblem.png';
 
 export interface HomeLayoutSection {
   id: string;

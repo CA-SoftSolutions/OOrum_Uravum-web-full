@@ -10,31 +10,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').replace(/\/+$/, '');
 
-// Form field -> saved family-details key
-const FAMILY_FIELD_MAP: Record<string, string> = {
-  spouseName: 'spouse',
-  sonsInLawNames: 'sonsInLaw',
-  daughtersInLawNames: 'daughtersInLaw',
-  brothersNames: 'brothers',
-  sistersNames: 'sisters',
-  sonsNames: 'sons',
-  daughtersNames: 'daughters',
-  grandchildrenNames: 'grandchildren',
-};
-
-const FAMILY_FORM_KEYS = Object.keys(FAMILY_FIELD_MAP) as (keyof FormData)[];
-
-type FamilyData = Record<string, FamilyPerson[]>;
-
-interface FamilyEntry {
-  id: string;
-  label: string;
-  data: FamilyData;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
 interface EditingObituary {
   id: string;
   status: string;
@@ -44,13 +19,13 @@ interface EditingObituary {
 // Obituary record fields that map 1:1 onto the form (strings)
 const OBITUARY_STRING_FIELDS = [
   'middleName', 'surname', 'otherNames', 'placeOfBirth', 'lastResidentialAddress',
-  'fatherName', 'motherName', 'maritalStatus', 'fatherInLawName', 'motherInLawName',
-  'occupations', 'hobbiesInterests', 'communityActivities', 'otherDetails',
+  'maritalStatus', 'occupations', 'hobbiesInterests', 'communityActivities', 'otherDetails',
 ] as const;
 
 const FAMILY_PARSE_FIELDS = [
-  'spouseName', 'brothersNames', 'sistersNames',
+  'fatherName', 'motherName', 'spouseName', 'brothersNames', 'sistersNames',
   'sonsNames', 'daughtersNames', 'sonsInLawNames', 'daughtersInLawNames', 'grandchildrenNames',
+  'fatherInLawName', 'motherInLawName',
 ] as const;
 
 interface FormData {
@@ -63,14 +38,14 @@ interface FormData {
   dateOfDeath: string;
   placeOfBirth: string;
   lastResidentialAddress: string;
-  fatherName: string;
-  motherName: string;
+  fatherName: FamilyPerson[];
+  motherName: FamilyPerson[];
   maritalStatus: string;
   spouseName: FamilyPerson[];
   brothersNames: FamilyPerson[];
   sistersNames: FamilyPerson[];
-  fatherInLawName: string;
-  motherInLawName: string;
+  fatherInLawName: FamilyPerson[];
+  motherInLawName: FamilyPerson[];
   sonsNames: FamilyPerson[];
   daughtersNames: FamilyPerson[];
   sonsInLawNames: FamilyPerson[];
@@ -93,14 +68,14 @@ const initialFormData: FormData = {
   dateOfDeath: '',
   placeOfBirth: '',
   lastResidentialAddress: '',
-  fatherName: '',
-  motherName: '',
+  fatherName: [],
+  motherName: [],
   maritalStatus: '',
   spouseName: [],
   brothersNames: [],
   sistersNames: [],
-  fatherInLawName: '',
-  motherInLawName: '',
+  fatherInLawName: [],
+  motherInLawName: [],
   sonsNames: [],
   daughtersNames: [],
   sonsInLawNames: [],
@@ -128,14 +103,8 @@ export default function SubmitObituaryPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [familyEntries, setFamilyEntries] = useState<FamilyEntry[]>([]);
-  const [selectedFamilyId, setSelectedFamilyId] = useState<string>('');
-  const [familyLabel, setFamilyLabel] = useState('');
-  const [familyBusy, setFamilyBusy] = useState(false);
-  const [familyMessage, setFamilyMessage] = useState('');
   const [editingObituary, setEditingObituary] = useState<EditingObituary | null>(null);
   const [editLoading, setEditLoading] = useState(false);
-  const [confirmDeleteFamily, setConfirmDeleteFamily] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [draftMessage, setDraftMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -152,34 +121,12 @@ export default function SubmitObituaryPage() {
     [token],
   );
 
-  // Load the user's saved family entries + handle ?family=<id> / ?edit=<obituaryId>
+  // Handle ?edit=<obituaryId> — load the user's saved obituary/draft back into the form
   useEffect(() => {
-    if (!token) {
-      setFamilyEntries([]);
-      return;
-    }
+    if (!token) return;
     const params = new URLSearchParams(window.location.search);
-    const familyParam = params.get('family');
     const editParam = params.get('edit');
     let cancelled = false;
-
-    fetch(`${API_URL}/public-auth/family-details`, { headers: authHeaders() })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (cancelled || !json?.entries) return;
-        const entries = json.entries as FamilyEntry[];
-        setFamilyEntries(entries);
-        if (familyParam && entries.some((e) => e.id === familyParam)) {
-          setSelectedFamilyId(familyParam);
-          const sel = entries.find((e) => e.id === familyParam)!;
-          setFamilyLabel(sel.label);
-          applyFamilyData(sel.data);
-          setFamilyMessage(`"${sel.label || 'குடும்ப விவரங்கள்'}" ஏற்றப்பட்டது — மாற்றிய பிறகு சேமிக்கவும்.`);
-        } else if (familyParam) {
-          setFamilyMessage('அந்தச் சேமித்த பதிவு கிடைக்கவில்லை.');
-        }
-      })
-      .catch(() => {});
 
     if (editParam) {
       setEditLoading(true);
@@ -212,17 +159,6 @@ export default function SubmitObituaryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, authHeaders]);
 
-  const applyFamilyData = (data: FamilyData) => {
-    setFormData((prev) => {
-      const next = { ...prev };
-      for (const [formKey, familyKey] of Object.entries(FAMILY_FIELD_MAP)) {
-        const list = data[familyKey];
-        (next as Record<string, unknown>)[formKey] = list ? list.map((p) => ({ ...p })) : [];
-      }
-      return next;
-    });
-  };
-
   const applyObituaryToForm = (obit: Record<string, unknown>) => {
     setFormData((prev) => {
       const next: Record<string, unknown> = { ...prev, photo: null };
@@ -238,111 +174,6 @@ export default function SubmitObituaryPage() {
       next.lifeStory = (obit.lifeStory as string | null) || (obit.content as string | null) || '';
       return next as unknown as FormData;
     });
-  };
-
-  const buildFamilyPayload = (): FamilyData => {
-    const data: FamilyData = {};
-    for (const key of FAMILY_FORM_KEYS) {
-      const list = formData[key] as FamilyPerson[];
-      if (list.length) data[FAMILY_FIELD_MAP[key]] = list;
-    }
-    return data;
-  };
-
-  const selectedFamily = familyEntries.find((e) => e.id === selectedFamilyId) ?? null;
-
-  const upsertEntry = (entry: FamilyEntry) => {
-    setFamilyEntries((prev) => {
-      const idx = prev.findIndex((e) => e.id === entry.id);
-      if (idx === -1) return [entry, ...prev];
-      const next = [...prev];
-      next[idx] = entry;
-      return next;
-    });
-  };
-
-  const handleSaveFamily = async () => {
-    if (!token) return;
-    setFamilyBusy(true);
-    setFamilyMessage('');
-    try {
-      const res = await fetch(`${API_URL}/public-auth/family-details`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify({
-          ...(selectedFamilyId ? { id: selectedFamilyId } : {}),
-          label: familyLabel,
-          data: buildFamilyPayload(),
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        logout();
-        setAuthModalOpen(true);
-        throw new Error('உள்நுழைவு காலாவதியானது. மீண்டும் உள்நுழையவும்.');
-      }
-      if (!res.ok) throw new Error(json.error?.message || 'Failed to save family details');
-      const entry = json as FamilyEntry;
-      upsertEntry(entry);
-      setSelectedFamilyId(entry.id);
-      setFamilyLabel(entry.label);
-      setFamilyMessage(`சேமிக்கப்பட்டது — ${entry.label || 'குடும்ப விவரங்கள்'} (version ${entry.version})`);
-    } catch (err) {
-      setFamilyMessage(err instanceof Error ? err.message : 'Failed to save');
-    } finally {
-      setFamilyBusy(false);
-    }
-  };
-
-  const handleDeleteFamily = async () => {
-    if (!token || !selectedFamilyId) return;
-    setConfirmDeleteFamily(false);
-    setFamilyBusy(true);
-    setFamilyMessage('');
-    try {
-      const res = await fetch(`${API_URL}/public-auth/family-details/${encodeURIComponent(selectedFamilyId)}`, {
-        method: 'DELETE',
-        headers: authHeaders(),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        logout();
-        setAuthModalOpen(true);
-        return;
-      }
-      if (!res.ok) throw new Error(json.error?.message || 'Failed to delete');
-      setFamilyEntries((prev) => prev.filter((e) => e.id !== selectedFamilyId));
-      setSelectedFamilyId('');
-      setFamilyLabel('');
-      setFamilyMessage('சேமிப்பு நீக்கப்பட்டது.');
-    } catch (err) {
-      setFamilyMessage(err instanceof Error ? err.message : 'Failed to delete');
-    } finally {
-      setFamilyBusy(false);
-    }
-  };
-
-  const handleSelectFamily = (id: string) => {
-    setSelectedFamilyId(id);
-    const entry = familyEntries.find((e) => e.id === id);
-    setFamilyLabel(entry?.label ?? '');
-    if (entry) {
-      applyFamilyData(entry.data);
-      setFamilyMessage(`"${entry.label || 'குடும்ப விவரங்கள்'}" ஏற்றப்பட்டது — மாற்றிய பிறகு சேமிக்கவும்.`);
-    }
-  };
-
-  const handleNewFamilyEntry = () => {
-    setSelectedFamilyId('');
-    setFamilyLabel('');
-    setFormData((prev) => {
-      const next = { ...prev };
-      for (const key of FAMILY_FORM_KEYS) {
-        (next as Record<string, unknown>)[key] = [];
-      }
-      return next;
-    });
-    setFamilyMessage('புதிய குடும்ப விவரப் பதிவு — நிரப்பி "சேமி" அழுத்தவும்.');
   };
 
   const handleFileChange = (file: File | null) => {
@@ -436,6 +267,10 @@ export default function SubmitObituaryPage() {
     setFieldErrors({});
     setError('');
     if (fileInputRef.current) fileInputRef.current.value = '';
+    // Drop ?edit=/?family= so a refresh starts a fresh form instead of reloading the saved record
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
   };
 
   const submitObituary = async (mode: 'submit' | 'draft') => {
@@ -460,14 +295,14 @@ export default function SubmitObituaryPage() {
       if (formData.dateOfBirth) fd.append('dateOfBirth', formData.dateOfBirth);
       if (formData.placeOfBirth) fd.append('placeOfBirth', formData.placeOfBirth);
       if (formData.lastResidentialAddress) fd.append('lastResidentialAddress', formData.lastResidentialAddress);
-      if (formData.fatherName) fd.append('fatherName', formData.fatherName);
-      if (formData.motherName) fd.append('motherName', formData.motherName);
+      if (formData.fatherName.length) fd.append('fatherName', serializeFamilyPersons(formData.fatherName));
+      if (formData.motherName.length) fd.append('motherName', serializeFamilyPersons(formData.motherName));
       if (formData.maritalStatus) fd.append('maritalStatus', formData.maritalStatus);
       if (formData.spouseName.length) fd.append('spouseName', serializeFamilyPersons(formData.spouseName));
       if (formData.brothersNames.length) fd.append('brothersNames', serializeFamilyPersons(formData.brothersNames));
       if (formData.sistersNames.length) fd.append('sistersNames', serializeFamilyPersons(formData.sistersNames));
-      if (formData.fatherInLawName) fd.append('fatherInLawName', formData.fatherInLawName);
-      if (formData.motherInLawName) fd.append('motherInLawName', formData.motherInLawName);
+      if (formData.fatherInLawName.length) fd.append('fatherInLawName', serializeFamilyPersons(formData.fatherInLawName));
+      if (formData.motherInLawName.length) fd.append('motherInLawName', serializeFamilyPersons(formData.motherInLawName));
       if (formData.sonsNames.length) fd.append('sonsNames', serializeFamilyPersons(formData.sonsNames));
       if (formData.daughtersNames.length) fd.append('daughtersNames', serializeFamilyPersons(formData.daughtersNames));
       if (formData.sonsInLawNames.length) fd.append('sonsInLawNames', serializeFamilyPersons(formData.sonsInLawNames));
@@ -638,83 +473,6 @@ export default function SubmitObituaryPage() {
         {editLoading && (
           <div className="mb-6 rounded-xl border border-foreground/10 bg-foreground/5 p-4 text-sm text-foreground/60">
             இரங்கல் விவரங்கள் ஏற்றப்படுகின்றன...
-          </div>
-        )}
-
-        {token && (
-          <div className="mb-6 rounded-xl border border-yellow-200 bg-yellow-50/60 p-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-bold text-foreground">குடும்ப விவரங்கள் (Family Details)</h3>
-                <p className="text-xs text-foreground/60 mt-0.5">
-                  Save multiple named family-detail entries and reuse them across obituary forms. Only you can see and edit them.
-                </p>
-                {familyMessage && <p className="text-xs text-green-700 mt-1" role="status">{familyMessage}</p>}
-              </div>
-              <div className="flex flex-wrap gap-2 shrink-0">
-                {selectedFamily && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteFamily(true)}
-                    disabled={familyBusy}
-                    className="px-4 py-2 border border-red-300 text-red-600 rounded-lg text-xs font-bold hover:bg-red-50 disabled:opacity-50 transition-colors"
-                  >
-                    நீக்கு / Delete
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleNewFamilyEntry}
-                  className="px-4 py-2 border border-yellow-400 text-yellow-800 rounded-lg text-xs font-bold hover:bg-yellow-100 transition-colors"
-                >
-                  புதியது / New
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveFamily}
-                  disabled={familyBusy}
-                  className="px-4 py-2 bg-accent-red text-white rounded-lg text-xs font-bold hover:bg-accent-red/90 disabled:opacity-50 transition-colors"
-                >
-                  {familyBusy ? 'சேமிக்கிறது...' : selectedFamilyId ? 'புதுப்பி / Update' : 'சேமி / Save'}
-                </button>
-              </div>
-            </div>
-
-            {familyEntries.length > 0 && (
-              <div className="mt-3">
-                <label htmlFor="family-entry-select" className="block text-xs font-medium text-foreground/70 mb-1">
-                  சேமித்த பதிவுகள் (Saved entries)
-                </label>
-                <select
-                  id="family-entry-select"
-                  value={selectedFamilyId}
-                  onChange={(e) => handleSelectFamily(e.target.value)}
-                  className="w-full border border-yellow-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red"
-                >
-                  <option value="">— புதிய பதிவு / New entry —</option>
-                  {familyEntries.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.label || 'குடும்ப விவரங்கள்'}{e.label ? ' — ' : ''}v{e.version} ({new Date(e.updatedAt).toLocaleDateString()})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="mt-3">
-              <label htmlFor="family-entry-label" className="block text-xs font-medium text-foreground/70 mb-1">
-                பதிவின் பெயர் (optional — e.g. deceased&apos;s name)
-              </label>
-              <input
-                id="family-entry-label"
-                type="text"
-                value={familyLabel}
-                onChange={(e) => setFamilyLabel(e.target.value)}
-                maxLength={200}
-                placeholder="எ.கா. Raman's family"
-                className="w-full border border-yellow-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red"
-              />
-            </div>
           </div>
         )}
 
@@ -904,28 +662,20 @@ export default function SubmitObituaryPage() {
               Parents
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="fatherName" className="block text-sm font-medium mb-1">Father&apos;s Name</label>
-                <input
-                  id="fatherName"
-                  type="text"
-                  value={formData.fatherName}
-                  onChange={(e) => handleInputChange('fatherName', e.target.value)}
-                  placeholder="Father&apos;s name"
-                  className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red"
-                />
-              </div>
-              <div>
-                <label htmlFor="motherName" className="block text-sm font-medium mb-1">Mother&apos;s Name</label>
-                <input
-                  id="motherName"
-                  type="text"
-                  value={formData.motherName}
-                  onChange={(e) => handleInputChange('motherName', e.target.value)}
-                  placeholder="Mother&apos;s name"
-                  className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red"
-                />
-              </div>
+              <FamilyMembersInput
+                id="fatherName"
+                label="Father's Name"
+                value={formData.fatherName}
+                onChange={(v) => handleFamilyChange('fatherName', v)}
+                placeholder="Father's name"
+              />
+              <FamilyMembersInput
+                id="motherName"
+                label="Mother's Name"
+                value={formData.motherName}
+                onChange={(v) => handleFamilyChange('motherName', v)}
+                placeholder="Mother's name"
+              />
             </div>
           </div>
 
@@ -977,28 +727,20 @@ export default function SubmitObituaryPage() {
                   placeholder="Sisters' names"
                 />
               </div>
-              <div>
-                <label htmlFor="fatherInLawName" className="block text-sm font-medium mb-1">Father-in-Law&apos;s Name</label>
-                <input
-                  id="fatherInLawName"
-                  type="text"
-                  value={formData.fatherInLawName}
-                  onChange={(e) => handleInputChange('fatherInLawName', e.target.value)}
-                  placeholder="Father-in-law&apos;s name"
-                  className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red"
-                />
-              </div>
-              <div>
-                <label htmlFor="motherInLawName" className="block text-sm font-medium mb-1">Mother-in-Law&apos;s Name</label>
-                <input
-                  id="motherInLawName"
-                  type="text"
-                  value={formData.motherInLawName}
-                  onChange={(e) => handleInputChange('motherInLawName', e.target.value)}
-                  placeholder="Mother-in-law&apos;s name"
-                  className="w-full border rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-accent-red/30 focus:border-accent-red"
-                />
-              </div>
+              <FamilyMembersInput
+                id="fatherInLawName"
+                label="Father-in-Law's Name"
+                value={formData.fatherInLawName}
+                onChange={(v) => handleFamilyChange('fatherInLawName', v)}
+                placeholder="Father-in-law's name"
+              />
+              <FamilyMembersInput
+                id="motherInLawName"
+                label="Mother-in-Law's Name"
+                value={formData.motherInLawName}
+                onChange={(v) => handleFamilyChange('motherInLawName', v)}
+                placeholder="Mother-in-law's name"
+              />
             </div>
           </div>
 
@@ -1147,20 +889,10 @@ export default function SubmitObituaryPage() {
       </div>
       <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
       <ConfirmDialog
-        isOpen={confirmDeleteFamily}
-        title="சேமிப்பை நீக்கவா?"
-        message={`"${selectedFamily?.label || 'குடும்ப விவரங்கள்'}" சேமிப்பை நிரந்தரமாக நீக்கப்படும். தொடரவா?`}
-        confirmLabel="நீக்கு"
-        danger
-        busy={familyBusy}
-        onConfirm={handleDeleteFamily}
-        onCancel={() => setConfirmDeleteFamily(false)}
-      />
-      <ConfirmDialog
         isOpen={confirmClear}
-        title="படிவத்தை அழிக்கவா?"
-        message="Are you sure? All entered data will be cleared."
-        confirmLabel="அழி"
+        title="Start a new entry? (புதிய பதிவு தொடங்கவா?)"
+        message="The form will be cleared for a new entry. Your saved draft or submitted obituary is not affected. (படிவம் காலியாகும்)"
+        confirmLabel="Clear (அழி)"
         danger
         onConfirm={doClear}
         onCancel={() => setConfirmClear(false)}

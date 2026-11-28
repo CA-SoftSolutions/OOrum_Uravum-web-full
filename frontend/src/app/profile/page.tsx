@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useUserAuth } from '@/contexts/UserAuthContext';
 import AuthModal from '@/components/ui/AuthModal';
 import Breadcrumb from '@/components/ui/Breadcrumb';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -41,20 +40,12 @@ interface Activity {
   obituaries: ActivityObituary[];
 }
 
-interface FamilyEntry {
-  id: string;
-  label: string;
-  version: number;
-  updatedAt: string;
-  data: Record<string, { name: string; alive: boolean }[]>;
-}
-
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
-  DRAFT: { label: 'வரைவு', className: 'bg-gray-200 text-gray-700' },
-  PENDING: { label: 'நிலுவையில்', className: 'bg-yellow-100 text-yellow-800' },
-  APPROVED: { label: 'அங்கீகரிக்கப்பட்டது', className: 'bg-green-100 text-green-800' },
-  FLAGGED: { label: 'மதிப்பாய்வில்', className: 'bg-orange-100 text-orange-800' },
-  REJECTED: { label: 'நிராகரிக்கப்பட்டது', className: 'bg-red-100 text-red-800' },
+  DRAFT: { label: 'Draft (வரைவு)', className: 'bg-gray-200 text-gray-700' },
+  PENDING: { label: 'Pending (நிலுவையில்)', className: 'bg-yellow-100 text-yellow-800' },
+  APPROVED: { label: 'Approved (அங்கீகரிக்கப்பட்டது)', className: 'bg-green-100 text-green-800' },
+  FLAGGED: { label: 'Under Review (மதிப்பாய்வில்)', className: 'bg-orange-100 text-orange-800' },
+  REJECTED: { label: 'Rejected (நிராகரிக்கப்பட்டது)', className: 'bg-red-100 text-red-800' },
 };
 
 function statusBadge(status: string) {
@@ -82,9 +73,6 @@ export default function ProfilePage() {
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
-  const [familyEntries, setFamilyEntries] = useState<FamilyEntry[]>([]);
-  const [deleteFamilyTarget, setDeleteFamilyTarget] = useState<FamilyEntry | null>(null);
-  const [familyBusy, setFamilyBusy] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState('');
 
@@ -100,10 +88,9 @@ export default function ProfilePage() {
     setLoadingData(true);
     setError('');
     try {
-      const [meRes, actRes, famRes] = await Promise.all([
+      const [meRes, actRes] = await Promise.all([
         fetch(`${API_URL}/public-auth/me`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
         fetch(`${API_URL}/public-auth/me/activity`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
-        fetch(`${API_URL}/public-auth/family-details`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
       ]);
       if (meRes.status === 401 || actRes.status === 401) {
         logout();
@@ -112,12 +99,8 @@ export default function ProfilePage() {
       if (!meRes.ok || !actRes.ok) throw new Error('load failed');
       setProfile(await meRes.json());
       setActivity(await actRes.json());
-      if (famRes.ok) {
-        const famJson = await famRes.json().catch(() => null);
-        setFamilyEntries(famJson?.entries ?? []);
-      }
     } catch {
-      setError('தகவலை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.');
+      setError('Could not load your data. Please try again. (தகவலை ஏற்ற முடியவில்லை)');
     } finally {
       setLoadingData(false);
     }
@@ -136,33 +119,6 @@ export default function ProfilePage() {
     setEditing(true);
   };
 
-  const handleDeleteFamily = async () => {
-    if (!token || !deleteFamilyTarget) return;
-    const target = deleteFamilyTarget;
-    setFamilyBusy(true);
-    try {
-      const res = await fetch(`${API_URL}/public-auth/family-details/${encodeURIComponent(target.id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        logout();
-        return;
-      }
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        setError(body?.error?.message || 'சேமிப்பை நீக்க முடியவில்லை.');
-        return;
-      }
-      setFamilyEntries((prev) => prev.filter((e) => e.id !== target.id));
-      setDeleteFamilyTarget(null);
-    } catch {
-      setError('சேமிப்பை நீக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.');
-    } finally {
-      setFamilyBusy(false);
-    }
-  };
-
   const saveProfile = async () => {
     if (!token) return;
     setSaving(true);
@@ -179,7 +135,7 @@ export default function ProfilePage() {
       }
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        setSaveMessage(body?.error?.message || 'சேமிக்க முடியவில்லை.');
+        setSaveMessage(body?.error?.message || 'Could not save. (சேமிக்க முடியவில்லை)');
         return;
       }
       const updated = await res.json();
@@ -202,7 +158,7 @@ export default function ProfilePage() {
   if (authLoading || (user && loadingData)) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-12 text-center text-sm text-foreground/50">
-        ஏற்றுகிறது...
+        Loading... (ஏற்றுகிறது)
       </main>
     );
   }
@@ -210,18 +166,18 @@ export default function ProfilePage() {
   if (!user) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-12">
-        <Breadcrumb items={[{ label: 'முகப்பு', href: '/' }, { label: 'சுயவிவரம்' }]} />
+        <Breadcrumb items={[{ label: 'Home (முகப்பு)', href: '/' }, { label: 'Profile (சுயவிவரம்)' }]} />
         <div className="mt-6 bg-card-bg rounded-2xl shadow-sm p-8 border border-foreground/10 text-center">
-          <h1 className="text-2xl font-bold mb-3">சுயவிவரம்</h1>
+          <h1 className="text-2xl font-bold mb-3">Profile (சுயவிவரம்)</h1>
           <p className="text-sm text-foreground/70 mb-6">
-            உங்கள் சுயவிவரம் மற்றும் செயல்பாடுகளை பார்க்க உள்நுழையவும் அல்லது பதிவு செய்யவும்.
+            Log in or sign up to view your profile and activity. (உங்கள் சுயவிவரம் மற்றும் செயல்பாடுகளை பார்க்க உள்நுழையவும் அல்லது பதிவு செய்யவும்)
           </p>
           <button
             type="button"
             onClick={() => setAuthModalOpen(true)}
             className="inline-block bg-accent-red text-white px-6 py-2.5 rounded-lg text-sm font-bold hover:bg-accent-red/90"
           >
-            உள்நுழைய / பதிவு செய்க
+            Log In / Sign Up (உள்நுழைய / பதிவு செய்க)
           </button>
         </div>
         <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
@@ -234,7 +190,7 @@ export default function ProfilePage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
-      <Breadcrumb items={[{ label: 'முகப்பு', href: '/' }, { label: 'சுயவிவரம்' }]} />
+      <Breadcrumb items={[{ label: 'Home (முகப்பு)', href: '/' }, { label: 'Profile (சுயவிவரம்)' }]} />
 
       {error && (
         <div className="mt-4 bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">{error}</div>
@@ -258,20 +214,20 @@ export default function ProfilePage() {
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  placeholder="பெயர்"
+                  placeholder="Name (பெயர்)"
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                 />
                 <input
                   type="tel"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="தொலைபேசி எண்"
+                  placeholder="Phone (தொலைபேசி எண்)"
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                 />
                 <textarea
                   value={editAddress}
                   onChange={(e) => setEditAddress(e.target.value)}
-                  placeholder="முகவரி"
+                  placeholder="Address (முகவரி)"
                   rows={2}
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                 />
@@ -282,14 +238,14 @@ export default function ProfilePage() {
                     disabled={saving || !editName.trim()}
                     className="bg-accent-red text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-accent-red/90 disabled:opacity-50"
                   >
-                    {saving ? 'சேமிக்கிறது...' : 'சேமி'}
+                    {saving ? 'Saving... (சேமிக்கிறது)' : 'Save (சேமி)'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditing(false)}
                     className="border border-foreground/20 px-4 py-2 rounded-lg text-sm"
                   >
-                    ரத்து செய்
+                    Cancel (ரத்து செய்)
                   </button>
                 </div>
                 {saveMessage && <p className="text-xs text-red-600">{saveMessage}</p>}
@@ -302,7 +258,7 @@ export default function ProfilePage() {
                 {profile?.address && <p className="text-sm text-foreground/50 truncate">{profile.address}</p>}
                 {profile?.createdAt && (
                   <p className="text-xs text-foreground/40 mt-1">
-                    உறுப்பினர் முதல்: {formatDate(profile.createdAt)}
+                    Member since: {formatDate(profile.createdAt)} (உறுப்பினர் முதல்)
                   </p>
                 )}
                 <div className="flex gap-2 mt-3">
@@ -311,14 +267,14 @@ export default function ProfilePage() {
                     onClick={startEdit}
                     className="border border-foreground/20 px-3 py-1.5 rounded-lg text-sm hover:bg-foreground/5"
                   >
-                    சுயவிவரத்தை திருத்து
+                    Edit Profile (சுயவிவரத்தை திருத்து)
                   </button>
                   <button
                     type="button"
                     onClick={logout}
                     className="border border-red-200 text-red-600 px-3 py-1.5 rounded-lg text-sm hover:bg-red-50"
                   >
-                    வெளியேறு
+                    Log Out (வெளியேறு)
                   </button>
                 </div>
               </>
@@ -330,24 +286,24 @@ export default function ProfilePage() {
         <div className="grid grid-cols-3 gap-3 mt-6 pt-6 border-t border-foreground/10 text-center">
           <div>
             <p className="text-2xl font-bold">{activity?.comments.length ?? 0}</p>
-            <p className="text-xs text-foreground/50">மொத்த கருத்துகள்</p>
+            <p className="text-xs text-foreground/50">Total Comments (மொத்த கருத்துகள்)</p>
           </div>
           <div>
             <p className="text-2xl font-bold">{approvedComments}</p>
-            <p className="text-xs text-foreground/50">அங்கீகரிக்கப்பட்டவை</p>
+            <p className="text-xs text-foreground/50">Approved (அங்கீகரிக்கப்பட்டவை)</p>
           </div>
           <div>
             <p className="text-2xl font-bold">{activity?.obituaries.length ?? 0}</p>
-            <p className="text-xs text-foreground/50">இரங்கல்கள் (நிலுவை: {pendingObituaries})</p>
+            <p className="text-xs text-foreground/50">Obituaries (pending: {pendingObituaries}) (இரங்கல்கள்)</p>
           </div>
         </div>
       </div>
 
       {/* My comments */}
       <div className="mt-6 bg-card-bg rounded-2xl shadow-sm p-6 border border-foreground/10">
-        <h2 className="text-lg font-bold mb-4">என் கருத்துகள்</h2>
+        <h2 className="text-lg font-bold mb-4">My Comments (என் கருத்துகள்)</h2>
         {!activity || activity.comments.length === 0 ? (
-          <p className="text-sm text-foreground/50">இதுவரை கருத்துகள் இல்லை.</p>
+          <p className="text-sm text-foreground/50">No comments yet. (இதுவரை கருத்துகள் இல்லை)</p>
         ) : (
           <div className="space-y-3">
             {activity.comments.map((c) => (
@@ -373,13 +329,13 @@ export default function ProfilePage() {
       {/* My obituaries */}
       <div className="mt-6 bg-card-bg rounded-2xl shadow-sm p-6 border border-foreground/10 mb-12">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold">என் இரங்கல்கள்</h2>
+          <h2 className="text-lg font-bold">My Obituaries (என் இரங்கல்கள்)</h2>
           <Link href="/submit-obituary" className="text-xs bg-accent-red text-white px-3 py-1.5 rounded font-bold hover:bg-accent-red/90">
-            புதிய இரங்கல்
+            New Obituary (புதிய இரங்கல்)
           </Link>
         </div>
         {!activity || activity.obituaries.length === 0 ? (
-          <p className="text-sm text-foreground/50">இதுவரை இரங்கல் சமர்ப்பிக்கப்படவில்லை.</p>
+          <p className="text-sm text-foreground/50">No obituaries submitted yet. (இதுவரை இரங்கல் சமர்ப்பிக்கப்படவில்லை)</p>
         ) : (
           <div className="space-y-3">
             {activity.obituaries.map((o) => (
@@ -392,14 +348,14 @@ export default function ProfilePage() {
                   {statusBadge(o.status)}
                   {o.status === 'APPROVED' && (
                     <Link href={`/obituary/${o.slug}`} className="text-xs text-blue-600 hover:underline">
-                      காண்க
+                      View (காண்க)
                     </Link>
                   )}
                   <Link
                     href={`/submit-obituary?edit=${o.id}`}
                     className="text-xs text-accent-red font-semibold hover:underline"
                   >
-                    திருத்து
+                    Edit (திருத்து)
                   </Link>
                 </div>
               </div>
@@ -407,66 +363,10 @@ export default function ProfilePage() {
           </div>
         )}
         <p className="text-xs text-foreground/40 mt-3">
-          வரைவுகள் (Drafts) உங்களுக்கு மட்டும் தெரியும் — "திருத்து" அழுத்தி நிரப்பி Submit செய்தால் בלבד மதிப்பாய்வுக்கு செல்லும். சமர்ப்பித்த இரங்கல்களைத் திருத்தினால் மீண்டும் நிர்வாக மதிப்பாய்வுக்கு அனுப்பப்படும்.
+          Drafts are visible only to you — click Edit, fill the form and Submit to send for review. Editing a submitted obituary sends it back for admin review. (வரைவுகள் உங்களுக்கு மட்டும் தெரியும் — திருத்தி நிரப்பி Submit செய்தால் மட்டுமே மதிப்பாய்வுக்கு செல்லும்)
         </p>
       </div>
 
-      {/* Saved family detail entries */}
-      <div className="mt-6 bg-card-bg rounded-2xl shadow-sm p-6 border border-foreground/10 mb-12">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold">சேமித்த குடும்ப விவரங்கள்</h2>
-          <Link href="/submit-obituary" className="text-xs bg-accent-red text-white px-3 py-1.5 rounded font-bold hover:bg-accent-red/90">
-            புதிய பதிவு
-          </Link>
-        </div>
-        {familyEntries.length === 0 ? (
-          <p className="text-sm text-foreground/50">
-            இதுவரை குடும்ப விவரங்கள் சேமிக்கப்படவில்லை. இரங்கல் படிவத்தில் குடும்ப உறுப்பினர்களைச் சேமித்து, இங்கே திருத்தலாம்.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {familyEntries.map((e) => {
-              const memberCount = Object.values(e.data).reduce((n, list) => n + (list?.length ?? 0), 0);
-              return (
-                <div key={e.id} className="rounded-lg border border-foreground/10 p-4 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold">{e.label || 'குடும்ப விவரங்கள்'}</p>
-                    <p className="text-xs text-foreground/40">
-                      v{e.version} · {memberCount} உறுப்பினர்கள் · {formatDate(e.updatedAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <Link
-                      href={`/submit-obituary?family=${e.id}`}
-                      className="text-xs text-accent-red font-semibold hover:underline"
-                    >
-                      திருத்து / Use
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteFamilyTarget(e)}
-                      className="text-xs text-red-500 font-semibold hover:underline"
-                    >
-                      நீக்கு
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <ConfirmDialog
-        isOpen={!!deleteFamilyTarget}
-        title="சேமிப்பை நீக்கவா?"
-        message={`"${deleteFamilyTarget?.label || 'குடும்ப விவரங்கள்'}" சேமிப்பை நிரந்தரமாக நீக்கப்படும். தொடரவா?`}
-        confirmLabel="நீக்கு"
-        danger
-        busy={familyBusy}
-        onConfirm={handleDeleteFamily}
-        onCancel={() => setDeleteFamilyTarget(null)}
-      />
     </main>
   );
 }

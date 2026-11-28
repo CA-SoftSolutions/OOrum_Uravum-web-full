@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { getSiteSettings, getLogo, DEFAULT_LOGO_SRC, resolveAssetUrl } from '@/services/api';
+import { getSiteSettings, DEFAULT_LOGO_SRC } from '@/services/api';
 import { useSiteSettingsPreview } from '@/contexts/SiteSettingsPreviewContext';
 import VisitorStats from '@/components/ui/VisitorStats';
 
@@ -81,7 +81,6 @@ export default function Footer({
   const [siteName,    setSiteName]    = useState(initialSiteName || DEFAULT_SITE_NAME);
   const [tagline,     setTagline]     = useState(initialTagline || DEFAULT_TAGLINE);
   const [description, setDescription] = useState(initialDescription || DEFAULT_DESCRIPTION);
-  const [footerLogo,  setFooterLogo]  = useState(initialFooterLogo || DEFAULT_LOGO_SRC);
   const [socialLinks, setSocialLinks] = useState<Record<string, string>>({});
   const preview = useSiteSettingsPreview();
 
@@ -94,18 +93,13 @@ export default function Footer({
         try { setSocialLinks(JSON.parse(s.socialLinks)); } catch { /* ignore */ }
       }
     }).catch(() => {});
-    // Resolves the stored value through `resolveAssetUrl`, so a relative
-    // `/uploads/...` path is rebased onto the backend origin instead of 404ing
-    // against this app's origin.
-    getLogo('footer').then(setFooterLogo).catch(() => {});
   }, []);
 
   const displaySiteName = preview?.siteTitle ?? siteName;
   const displayTagline = preview?.siteTagline ?? tagline;
   const displayDescription = preview?.siteDescription ?? description;
-  const displayFooterLogo = preview
-    ? resolveAssetUrl(preview.footerLogo) ?? DEFAULT_LOGO_SRC
-    : footerLogo;
+  // Logo is hardcoded to the bundled palm emblem — dashboard uploads/previews are ignored.
+  const displayFooterLogo = DEFAULT_LOGO_SRC;
   const displaySocialLinks = preview?.socialLinks ?? socialLinks;
   const activeSocials = Object.entries(displaySocialLinks).filter(([, url]) => !!url);
 
